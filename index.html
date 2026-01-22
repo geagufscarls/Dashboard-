@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Dashboard de Monitoramento de Pragas</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+
+  <style>
+    body { margin:0; font-family:Arial, Helvetica, sans-serif; background:#f4f6f8; }
+
+    header {
+      background:#0a288a; color:#fff; padding:15px;
+      display:flex; align-items:center; justify-content:space-between;
+    }
+
+    /* Ajuste o tamanho das logos aqui */
+    .logo-cliente {
+      height: 190px; /* Aumentei um pouco conforme sua necessidade */
+      width: auto;
+      max-width: 200px;
+    }
+
+    .logo-sistema {
+      height: 100px;
+      width: auto;
+    }
+
+    header .title { flex:1; text-align:center; font-size:22px; font-weight:bold; }
+
+    .upload {
+      margin:15px; background:#fff; padding:15px;
+      border-radius:10px; box-shadow:0 3px 8px rgba(0,0,0,0.1);
+      max-width:420px;
+    }
+
+    .upload button {
+      margin-top:10px; width:100%;
+      background: #0a288a; /* Cor verde para destacar o botão de exportar */
+      color:white; border:none; padding:12px;
+      border-radius:8px; font-size:15px; cursor:pointer; font-weight:bold;
+    }
+
+    #map { height:450px; width:100%; border-bottom: 2px solid #ddd; }
+
+    .container { padding:20px; }
+
+    .cards {
+      display:grid;
+      grid-template-columns:repeat(auto-fit,minmax(300px,1fr));
+      gap:20px;
+    }
+
+    .card {
+      background:#fff; padding:15px; border-radius:10px;
+      box-shadow:0 4px 10px rgba(0,0,0,0.08);
+    }
+
+    @media(max-width:768px){
+      header{flex-direction:column;gap:10px;}
+      #map{height:300px;}
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <img src="image (2).svg" class="logo-cliente" alt="Logo Cliente">
+  <div class="title">Dashboard de Monitoramento de Pragas</div>
+  <img src="fels (1).svg" class="logo-sistema" alt="Logo Sistema">
+</header>
+
+<div class="upload" id="uploadSection">
+  <strong>Importar planilha (.csv)</strong><br><br>
+  <input type="file" id="fileInput" accept=".csv">
+  <button id="exportBtn">Gerar Arquivo de  Relatório  </button>
+</div>
+
+<div id="map"></div>
+
+<div class="container">
+  <div class="cards">
+    <div class="card"><canvas id="chartPraga"></canvas></div>
+    <div class="card"><canvas id="chartTalhao"></canvas></div>
+    <div class="card"><canvas id="chartRisco"></canvas></div>
+    <div class="card"><canvas id="chartCultura"></canvas></div>
+    <div class="card"><canvas id="chartEstagio"></canvas></div>
+  </div>
+</div>
+
+<script id="mainScript">
+let map = L.map('map').setView([-15,-55],4);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+let markers = L.featureGroup().addTo(map);
+let charts = {};
+let dadosIniciais = null; 
+
+function normalizar(d){
+  return {
+    Talhao: d.Talhao || d.talhao || "N/A",
+    Praga: d.Praga || d.praga || "N/A",
+    Cultura: d.Cultura || d.cultura || "N/A",
+    Estagio: d.Estagio || d.estagio || "N/A",
+    Quantidade: Number(d.Quantidade || d.quantidade || 0),
+    Latitude: Number(d.Latitude || d.latitude),
+    Longitude: Number(d.Longitude || d.longitude)
+  };
+}
+
+function agrupar(dados,chave){
+  const r={};
+  dados.forEach(d=>{
+    if(d[chave]) r[d[chave]]=(r[d[chave]]||0)+d.Quantidade;
+  });
+  return r;
+}
+
+function criarGrafico(id,labels,data,titulo){
+  if(charts[id]) charts[id].destroy();
+  const ctx = document.getElementById(id).getContext('2d');
+  charts[id]=new Chart(ctx,{
+    type:'bar',
+    data:{ 
+      labels, 
+      datasets:[{ 
+        label: 'Quantidade',
+        data, 
+        backgroundColor: '#0a288a',
+        borderRadius: 5
+      }] 
+    },
+    options:{ 
+      responsive:true, 
+      maintainAspectRatio: false,
+      plugins:{ title:{display:true,text:titulo}, legend:{display:false} } 
+    }
+  });
+}
+
+function atualizarDashboard(dadosBrutos, isRaw = true){
+  const dados = isRaw ? dadosBrutos.map(normalizar).filter(d=>!isNaN(d.Latitude)&&!isNaN(d.Longitude)) : dadosBrutos;
+
+  window.dadosAtuais = dados; 
+  markers.clearLayers();
+
+  dados.forEach(d=>{
+    L.circleMarker([d.Latitude,d.Longitude], {
+      radius: 8,
+      fillColor: "#0a288a",
+      color: "#fff",
+      weight: 2,
+      opacity: 1,
+      fillOpacity: 0.9
+    })
+    .bindPopup(`<b>Talhão:</b> ${d.Talhao}<br><b>Praga:</b> ${d.Praga}<br><b>Qtd:</b> ${d.Quantidade}`)
+    .addTo(markers);
+  });
+
+  if(dados.length > 0) {
+    map.fitBounds(markers.getBounds(), {padding: [50, 50]});
+  }
+
+  const gPraga = agrupar(dados,'Praga');
+  const gTalhao = agrupar(dados,'Talhao');
+  const gCultura = agrupar(dados,'Cultura');
+  const gEstagio = agrupar(dados,'Estagio');
+
+  criarGrafico('chartPraga', Object.keys(gPraga), Object.values(gPraga), 'Incidência por Praga');
+  criarGrafico('chartTalhao', Object.keys(gTalhao), Object.values(gTalhao), 'Quantidade por Talhão');
+  criarGrafico('chartRisco', Object.keys(gTalhao), Object.values(gTalhao), 'Índice de Risco');
+  criarGrafico('chartCultura', Object.keys(gCultura), Object.values(gCultura), 'Quantidade por Cultura');
+  criarGrafico('chartEstagio', Object.keys(gEstagio), Object.values(gEstagio), 'Estágio Fenológico');
+}
+
+window.onload = () => {
+  if(dadosIniciais) {
+    atualizarDashboard(dadosIniciais, false);
+    document.getElementById('uploadSection').style.display = 'none';
+  }
+};
+
+document.getElementById('fileInput').addEventListener('change',e=>{
+  if(!e.target.files[0]) return;
+  Papa.parse(e.target.files[0],{
+    header:true, skipEmptyLines:true,
+    complete:r=>atualizarDashboard(r.data)
+  });
+});
+
+document.getElementById('exportBtn').onclick=()=>{
+  if(!window.dadosAtuais || window.dadosAtuais.length === 0){ 
+    alert('Por favor, primeiro selecione um arquivo CSV com dados válidos.'); 
+    return; 
+  }
+  
+  let htmlGerado = document.documentElement.outerHTML;
+  const dadosString = JSON.stringify(window.dadosAtuais);
+  
+  // Injeta os dados no script do novo arquivo
+  htmlGerado = htmlGerado.replace('let dadosIniciais = null;', `let dadosIniciais = ${dadosString};`);
+
+  const blob = new Blob([htmlGerado],{type:'text/html'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download = 'Relatorio_Monitoramento_' + new Date().toLocaleDateString().replace(/\//g, '-') + '.html';
+  a.click();
+};
+</script>
+
+</body>
+</html>

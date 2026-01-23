@@ -20,9 +20,9 @@
       display:flex; align-items:center; justify-content:space-between;
     }
 
-    /* Ajuste o tamanho das logos aqui */
+   
     .logo-cliente {
-      height: 190px; /* Aumentei um pouco conforme sua necessidade */
+      height: 190px; 
       width: auto;
       max-width: 200px;
     }
@@ -71,9 +71,9 @@
 <body>
 
 <header>
-  <img src="image (2).svg" class="logo-cliente" alt="Logo Cliente">
+  <img src="image (2).svg" class="logo-cliente" alt="Logo GEAG">
   <div class="title">Dashboard de Monitoramento de Pragas</div>
-  <img src="fels (1).svg" class="logo-sistema" alt="Logo Sistema">
+  <img src="fels (1).svg" class="logo-sistema" alt="Logo FELS">
 </header>
 
 <div class="upload" id="uploadSection">
@@ -202,8 +202,6 @@ document.getElementById('exportBtn').onclick=()=>{
   
   let htmlGerado = document.documentElement.outerHTML;
   const dadosString = JSON.stringify(window.dadosAtuais);
-  
-  // Injeta os dados no script do novo arquivo
   htmlGerado = htmlGerado.replace('let dadosIniciais = null;', `let dadosIniciais = ${dadosString};`);
 
   const blob = new Blob([htmlGerado],{type:'text/html'});
@@ -216,3 +214,4 @@ document.getElementById('exportBtn').onclick=()=>{
 
 </body>
 </html>
+
